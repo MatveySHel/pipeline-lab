@@ -3,6 +3,7 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -30,19 +31,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/matveyshel/pipeline-lab
+          flavor: latest=false
+          tags: |
+            type=sha
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      - name: Application version
+        id: version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build image
         uses: docker/build-push-action@v6
         with:
           context: app
           load: true
-          build-args: APP_VERSION=${{ github.sha }}
-          tags: ghcr.io/matveyshel/pipeline-lab:${{ github.sha }}
+          build-args: APP_VERSION=${{ steps.version.outputs.value }}
+          tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/matveyshel/pipeline-lab:${{ github.sha }}
+          image-ref: ghcr.io/matveyshel/pipeline-lab:${{ steps.meta.outputs.version }}
           severity: CRITICAL
           exit-code: "1"
       - name: Login to GHCR
@@ -57,7 +76,5 @@ jobs:
           context: app
           push: true
           cache-from: type=gha
-          build-args: APP_VERSION=${{ github.sha }}
-          tags: |
-            ghcr.io/matveyshel/pipeline-lab:${{ github.sha }}
-            ghcr.io/matveyshel/pipeline-lab:latest
+          build-args: APP_VERSION=${{ steps.version.outputs.value }}
+          tags: ${{ steps.meta.outputs.tags }}

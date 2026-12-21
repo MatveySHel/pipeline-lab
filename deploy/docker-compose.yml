@@ -1,8 +1,7 @@
 services:
   app:
-    image: localhost:8081/docker/matveyshel/pipeline-lab:latest
+    image: localhost:8081/docker/matveyshel/pipeline-lab:${APP_TAG:-0.1.0}
     container_name: demo-app
     ports:
       - "127.0.0.1:8080:8000"
     restart: unless-stopped
-
