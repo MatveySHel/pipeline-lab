@@ -80,3 +80,39 @@ jobs:
           cache-from: type=gha
           build-args: APP_VERSION=${{ steps.version.outputs.value }}
           tags: ${{ steps.meta.outputs.tags }}
+
+  smoke:
+    needs: docker
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      packages: read
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Start published image
+        run: |
+          IMAGE="ghcr.io/matveyshel/pipeline-lab:sha-${GITHUB_SHA::7}"
+          docker pull "$IMAGE"
+          docker run -d --name smoke-app -p 8000:8000 "$IMAGE"
+      - name: Check health
+        run: |
+          curl --fail --show-error --retry 6 --retry-all-errors \
+            --retry-delay 2 --max-time 5 http://localhost:8000/health
+      - name: Check version
+        run: |
+          EXPECTED_VERSION="$GITHUB_SHA"
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            EXPECTED_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          export EXPECTED_VERSION
+          curl --fail --silent --show-error http://localhost:8000/ > response.json
+          cat response.json
+          python3 -c 'import json, os; assert json.load(open("response.json"))["version"] == os.environ["EXPECTED_VERSION"]'
+      - name: Container logs and cleanup
+        if: always()
+        run: |
+          docker logs smoke-app
+          docker rm -f smoke-app
