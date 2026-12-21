@@ -1,0 +1,5 @@
+# CVE-2025-47273 is reported from pip/_vendor/bom.cdx.json (setuptools 70.3.0).
+# Verified: pip vendors only pkg_resources; setuptools/package_index.py is absent.
+# The application does not install setuptools. The vulnerable code is not shipped.
+# Review by 2027-01-21 and whenever the base image or dependencies change.
+CVE-2025-47273
